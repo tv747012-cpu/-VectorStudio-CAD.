@@ -1,0 +1,1139 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0f111a">
+<meta name="description" content="VectorStudio CAD: convierte imágenes en trazos y siluetas SVG.">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icons/icon-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="./icons/icon-192.png">
+<title>VectorStudio CAD v3 — Imagen a líneas SVG</title>
+<style>
+:root{--bg:#090a0f;--p1:#0f111a;--p2:#141722;--p3:#1a1e2e;--line:#252b42;--txt:#e2e8f0;--mut:#8b95b0;--acc:#3b82f6;--cy:#22d3ee;--ok:#34d399;--warn:#fbbf24;--bad:#f43f5e}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+
+#app{height:100vh;height:100dvh;display:flex;flex-direction:column}
+
+/* ---------- Cabecera ---------- */
+header{flex:0 0 auto;height:50px;padding:0 10px;padding-top:env(safe-area-inset-top);background:var(--p1);border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:8px}
+.brand{display:flex;align-items:center;gap:8px;min-width:0}
+.logo{width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#3b82f6,#06b6d4);display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+.logo svg{width:18px;height:18px}
+.brand b{font-size:14px;white-space:nowrap}
+.ver{font-size:10px;color:var(--cy);background:rgba(6,182,212,.1);border:1px solid rgba(6,182,212,.35);border-radius:5px;padding:1px 5px;margin-left:4px}
+.hr{display:flex;align-items:center;gap:6px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--p3);font-size:13px;font-weight:600;white-space:nowrap}
+.btn:active{filter:brightness(1.2)}
+.btn.primary{background:#2563eb;border-color:#2563eb;color:#fff}
+.btn.green{background:linear-gradient(90deg,#059669,#0d9488);border-color:#059669;color:#fff}
+#sampleSelect{height:36px;border-radius:10px;border:1px solid var(--line);background:var(--p3);padding:0 6px;font-size:12px;max-width:104px}
+
+/* ---------- Lienzo ---------- */
+#stage{position:relative;flex:1 1 auto;min-height:0;overflow:hidden;touch-action:none;cursor:grab;background-color:#0b0d14;
+ background-image:linear-gradient(rgba(255,255,255,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.03) 1px,transparent 1px),linear-gradient(rgba(59,130,246,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(59,130,246,.07) 1px,transparent 1px);
+ background-size:20px 20px,20px 20px,100px 100px,100px 100px}
+#stage:active{cursor:grabbing}
+#layer{position:absolute;left:50%;top:50%;transform-origin:50% 50%;will-change:transform}
+#artboard{position:relative;width:100%;height:100%;background:#10131d;box-shadow:0 0 0 1px #2a3150,0 10px 40px rgba(0,0,0,.6)}
+#origCanvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block;transition:opacity .12s;pointer-events:none}
+#svgBox{position:absolute;inset:0;pointer-events:none}
+#svgBox svg{display:block;width:100%;height:100%}
+
+.ovl{position:absolute;z-index:5}
+.seg{display:flex;background:rgba(9,10,15,.85);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border:1px solid var(--line);border-radius:10px;padding:2px;gap:2px}
+.seg button{border:0;background:transparent;color:var(--mut);padding:7px 9px;border-radius:8px;font-size:12px;font-weight:600;white-space:nowrap}
+.seg button.on{background:var(--p3);color:#fff}
+#viewTabs{left:8px;top:8px}
+#zoomBox{right:8px;top:8px;align-items:center}
+#zoomBox button{min-width:34px;font-size:15px;padding:5px 8px}
+#zoomText{font-size:11px;color:var(--mut);min-width:40px;text-align:center}
+#statusBox{left:8px;bottom:8px;display:flex;align-items:center;gap:7px;background:rgba(9,10,15,.85);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border:1px solid var(--line);border-radius:9px;padding:5px 9px;font-size:11px;color:var(--mut);pointer-events:none}
+#statusBox i{width:8px;height:8px;border-radius:50%;background:var(--ok);display:inline-block}
+#statusBox i.busy{background:var(--warn)}
+#statusBox b{color:var(--cy);font-weight:600}
+#dropOverlay{position:absolute;inset:10px;z-index:9;border:2px dashed var(--cy);border-radius:16px;background:rgba(9,10,15,.88);display:flex;align-items:center;justify-content:center;font-weight:700;pointer-events:none}
+
+/* ---------- Dock inferior ---------- */
+#dock{flex:0 0 auto;background:var(--p1);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+#panelHost{padding:10px 14px 8px;border-bottom:1px solid var(--line);background:var(--p2)}
+.p-head{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.p-title{flex:1;font-size:13px;font-weight:700}
+.p-val{font-size:13px;color:var(--cy);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:2px 9px;min-width:64px;text-align:center}
+.p-reset{width:32px;height:30px;border-radius:8px;border:1px solid var(--line);background:var(--p3);color:var(--mut);font-size:15px}
+.p-row{display:flex;align-items:center;gap:10px}
+.step{flex:0 0 auto;width:38px;height:38px;border-radius:10px;border:1px solid var(--line);background:var(--p3);font-size:20px;line-height:1;font-weight:600}
+.step:active{background:var(--line)}
+.p-hint{display:flex;justify-content:space-between;font-size:10.5px;color:var(--mut);margin-top:2px;padding:0 48px}
+input[type=range]{-webkit-appearance:none;appearance:none;flex:1;min-width:0;height:38px;background:transparent;margin:0;cursor:pointer;touch-action:none}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:var(--line)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:28px;height:28px;border-radius:50%;background:var(--acc);border:3px solid #fff;margin-top:-11px;box-shadow:0 0 10px rgba(59,130,246,.6)}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--line)}
+input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:var(--acc);border:3px solid #fff}
+
+.big-seg{display:grid;gap:6px}
+.big-seg.c3{grid-template-columns:repeat(3,1fr)}
+.big-seg.c2{grid-template-columns:repeat(2,1fr)}
+.big-seg.c3b{grid-template-columns:repeat(3,1fr)}
+.big-seg button{border:1px solid var(--line);background:var(--p3);color:var(--mut);border-radius:10px;padding:8px 4px;font-size:12.5px;font-weight:700;line-height:1.25}
+.big-seg button small{display:block;font-weight:400;font-size:10px;opacity:.85;margin-top:1px}
+.big-seg button.on{background:#2563eb;border-color:#2563eb;color:#fff}
+.opt-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:9px;font-size:12.5px}
+.opt-row label{display:flex;align-items:center;gap:8px;cursor:pointer}
+.opt-row input[type=checkbox]{width:20px;height:20px;accent-color:#3b82f6}
+.opt-row input[type=color]{width:44px;height:30px;border:1px solid var(--line);border-radius:7px;background:transparent;padding:0}
+.sub-label{font-size:11px;color:var(--mut);margin:9px 0 5px}
+.link-btn{border:1px solid var(--line);background:var(--p3);border-radius:8px;padding:6px 10px;font-size:12px;color:var(--mut)}
+
+#chips{display:flex;gap:6px;padding:8px 10px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;touch-action:pan-x}
+#chips::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;min-width:76px;padding:6px 10px;border-radius:12px;background:var(--p3);border:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:1px}
+.chip .cl{font-size:10.5px;color:var(--mut);white-space:nowrap}
+.chip .cv{font-size:14px;font-weight:700;color:var(--cy);white-space:nowrap;display:flex;align-items:center;gap:5px}
+.chip .sw{width:14px;height:14px;border-radius:4px;border:1px solid #fff5;display:inline-block}
+.chip.on{border-color:var(--acc);background:#1b2a52}
+.chip.on .cl{color:#cfe0ff}
+
+#actions{display:grid;grid-template-columns:1fr 1.4fr;gap:8px;padding:2px 10px 10px}
+#actions .btn{height:42px;font-size:13.5px}
+
+#toasts{position:fixed;top:58px;left:0;right:0;display:flex;flex-direction:column;align-items:center;gap:6px;z-index:50;pointer-events:none;padding:0 12px}
+.toast{padding:9px 14px;border-radius:10px;border:1px solid #3b82f680;background:#1a1e2ef2;font-size:12.5px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,.5);max-width:520px;transition:opacity .3s,transform .3s}
+.toast.success{background:#052e22f2;border-color:#10b98199;color:#a7f3d0}
+.toast.error{background:#3b0a17f2;border-color:#f43f5e99;color:#fecdd3}
+
+@media (max-width:430px){
+  .brand b{display:none}
+  #zoomText{display:none}
+}
+@media (min-width:900px){
+  #dock{display:flex;flex-direction:column;align-items:center}
+  #dock>*{width:min(900px,100%)}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="brand">
+      <div class="logo"><svg fill="none" viewBox="0 0 24 24" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16l4.6-4.6a2 2 0 012.8 0L16 16m-2-2l1.6-1.6a2 2 0 012.8 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg></div>
+      <div><b>VectorStudio</b><span class="ver mono">CAD v3</span></div>
+    </div>
+    <div class="hr">
+      <select id="sampleSelect" aria-label="Ejemplos">
+        <option value="">Ejemplos…</option>
+        <option value="dragon">🐉 Dibujo (trazos)</option>
+        <option value="logo">⚙️ Logo (formas)</option>
+      </select>
+      <label class="btn primary" for="fileInput">⬆ Cargar imagen</label>
+      <input type="file" id="fileInput" accept="image/*" hidden>
+    </div>
+  </header>
+
+  <div id="stage">
+    <div id="layer"><div id="artboard"><canvas id="origCanvas"></canvas><div id="svgBox"></div></div></div>
+
+    <div class="ovl seg" id="viewTabs">
+      <button data-view="vector" class="on">Vector</button>
+      <button data-view="overlay">Superpos.</button>
+      <button data-view="original">Original</button>
+    </div>
+    <div class="ovl seg" id="zoomBox">
+      <button id="zOut" aria-label="Alejar">−</button>
+      <span id="zoomText" class="mono">100%</span>
+      <button id="zIn" aria-label="Acercar">+</button>
+      <button id="zFit" style="font-size:12px">Ajustar</button>
+    </div>
+    <div class="ovl" id="statusBox"><i id="dot"></i><span id="statText" class="mono">—</span></div>
+    <div id="dropOverlay" hidden>Suelta tu imagen aquí</div>
+  </div>
+
+  <div id="dock">
+    <div id="panelHost"></div>
+    <div id="chips"></div>
+    <div id="actions">
+      <button class="btn" id="btnCopy">Copiar SVG</button>
+      <button class="btn green" id="btnDownload">⬇ Descargar .SVG</button>
+    </div>
+  </div>
+</div>
+<div id="toasts"></div>
+
+<script>
+'use strict';
+/* =====================================================================
+   MOTOR DE VECTORIZACIÓN  (funciones puras, sin DOM)
+   - Bordes:       Gauss + Sobel + supresión de no-máximos + histéresis (Canny)
+                   + adelgazado a 1 px + refinamiento sub-píxel + trazado
+   - Línea central: umbral + adelgazado Zhang-Suen (esqueleto) + trazado
+   - Silueta:      Marching Squares con interpolación sub-píxel
+   ===================================================================== */
+/* ===== ENGINE START ===== */
+const Engine = (() => {
+
+function gaussianBlur(src, w, h, sigma) {
+  if (sigma < 0.3) return src;
+  const r = Math.max(1, Math.ceil(sigma * 3));
+  const k = new Float32Array(2 * r + 1);
+  let s = 0;
+  for (let i = -r; i <= r; i++) { const v = Math.exp(-(i * i) / (2 * sigma * sigma)); k[i + r] = v; s += v; }
+  for (let i = 0; i < k.length; i++) k[i] /= s;
+  const tmp = new Float32Array(w * h), out = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    for (let x = 0; x < w; x++) {
+      let acc = 0;
+      if (x >= r && x < w - r) {
+        for (let j = -r; j <= r; j++) acc += src[row + x + j] * k[j + r];
+      } else {
+        for (let j = -r; j <= r; j++) { let xx = x + j; if (xx < 0) xx = 0; else if (xx >= w) xx = w - 1; acc += src[row + xx] * k[j + r]; }
+      }
+      tmp[row + x] = acc;
+    }
+  }
+  for (let y = 0; y < h; y++) {
+    const orow = y * w;
+    for (let j = -r; j <= r; j++) {
+      let yy = y + j; if (yy < 0) yy = 0; else if (yy >= h) yy = h - 1;
+      const kj = k[j + r], trow = yy * w;
+      for (let x = 0; x < w; x++) out[orow + x] += tmp[trow + x] * kj;
+    }
+  }
+  return out;
+}
+
+function computeGradient(g, w, h) {
+  const N = w * h, mag = new Float32Array(N), gx = new Float32Array(N), gy = new Float32Array(N);
+  for (let y = 1; y < h - 1; y++) {
+    const r = y * w;
+    for (let x = 1; x < w - 1; x++) {
+      const i = r + x;
+      const tl = g[i - w - 1], tc = g[i - w], tr = g[i - w + 1], ml = g[i - 1], mr = g[i + 1], bl = g[i + w - 1], bc = g[i + w], br = g[i + w + 1];
+      const sx = (tr + 2 * mr + br - tl - 2 * ml - bl) * 0.25;
+      const sy = (bl + 2 * bc + br - tl - 2 * tc - tr) * 0.25;
+      gx[i] = sx; gy[i] = sy; mag[i] = Math.sqrt(sx * sx + sy * sy);
+    }
+  }
+  return { mag, gx, gy };
+}
+
+/* Deja solo el máximo local del gradiente a lo largo de su dirección => línea de 1 px */
+function nonMaxSuppress(mag, gx, gy, w, h) {
+  const out = new Float32Array(w * h);
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x, m = mag[i];
+      if (m < 0.4) continue;
+      const ax = Math.abs(gx[i]), ay = Math.abs(gy[i]);
+      let n1, n2;
+      if (ay <= ax * 0.41421356) { n1 = mag[i - 1]; n2 = mag[i + 1]; }
+      else if (ay >= ax * 2.41421356) { n1 = mag[i - w]; n2 = mag[i + w]; }
+      else if ((gx[i] > 0) === (gy[i] > 0)) { n1 = mag[i - w - 1]; n2 = mag[i + w + 1]; }
+      else { n1 = mag[i - w + 1]; n2 = mag[i + w - 1]; }
+      if (m >= n1 && m > n2) out[i] = m;
+    }
+  }
+  return out;
+}
+
+/* Posición sub-píxel del borde (parábola sobre la magnitud, a lo largo del gradiente) */
+function makeSubpixel(mag, gx, gy, w) {
+  return function (i) {
+    const x = i % w, y = (i / w) | 0, m = mag[i];
+    const ax = Math.abs(gx[i]), ay = Math.abs(gy[i]);
+    let o1, o2, sx, sy;
+    if (ay <= ax * 0.41421356) { o1 = -1; o2 = 1; sx = 1; sy = 0; }
+    else if (ay >= ax * 2.41421356) { o1 = -w; o2 = w; sx = 0; sy = 1; }
+    else if ((gx[i] > 0) === (gy[i] > 0)) { o1 = -w - 1; o2 = w + 1; sx = 1; sy = 1; }
+    else { o1 = -w + 1; o2 = w - 1; sx = -1; sy = 1; }
+    const n1 = mag[i + o1], n2 = mag[i + o2], den = n1 - 2 * m + n2;
+    let d = 0;
+    if (den < -1e-6) { d = 0.5 * (n1 - n2) / den; if (d > 0.5) d = 0.5; else if (d < -0.5) d = -0.5; }
+    return { x: x + 0.5 + d * sx, y: y + 0.5 + d * sy };
+  };
+}
+
+/* Histéresis: conserva bordes débiles solo si están conectados a bordes fuertes */
+function hysteresis(nms, w, h, lo, hi) {
+  const N = w * h, out = new Uint8Array(N), stack = new Int32Array(N);
+  let sp = 0;
+  for (let i = 0; i < N; i++) if (nms[i] >= hi) { out[i] = 1; stack[sp++] = i; }
+  while (sp > 0) {
+    const i = stack[--sp];
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      const n = i + dy * w + dx;
+      if (!out[n] && nms[n] >= lo) { out[n] = 1; stack[sp++] = n; }
+    }
+  }
+  return out;
+}
+
+/* Adelgazado Zhang-Suen: deja curvas de 1 px de ancho (esqueleto) */
+function thinZS(a, w, h) {
+  let list = [];
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; if (a[i]) list.push(i); }
+  let pix = Int32Array.from(list), n = pix.length;
+  const del = new Int32Array(n);
+  let changed = true, guard = 0;
+  while (changed && guard++ < 200) {
+    changed = false;
+    for (let pass = 0; pass < 2; pass++) {
+      let dc = 0;
+      for (let q = 0; q < n; q++) {
+        const i = pix[q];
+        if (!a[i]) continue;
+        const p2 = a[i - w], p3 = a[i - w + 1], p4 = a[i + 1], p5 = a[i + w + 1], p6 = a[i + w], p7 = a[i + w - 1], p8 = a[i - 1], p9 = a[i - w - 1];
+        const B = p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9;
+        if (B < 2 || B > 6) continue;
+        const A = (!p2 && p3) + (!p3 && p4) + (!p4 && p5) + (!p5 && p6) + (!p6 && p7) + (!p7 && p8) + (!p8 && p9) + (!p9 && p2);
+        if (A !== 1) continue;
+        if (pass === 0) { if (p2 * p4 * p6 !== 0 || p4 * p6 * p8 !== 0) continue; }
+        else { if (p2 * p4 * p8 !== 0 || p2 * p6 * p8 !== 0) continue; }
+        del[dc++] = i;
+      }
+      if (dc) { changed = true; for (let q = 0; q < dc; q++) a[del[q]] = 0; }
+    }
+    let m = 0;
+    for (let q = 0; q < n; q++) if (a[pix[q]]) pix[m++] = pix[q];
+    n = m;
+  }
+  return a;
+}
+
+/* Convierte un mapa de píxeles de 1 px de ancho en polilíneas ordenadas */
+function tracePixels(a, w, h, ptFn) {
+  const N = w * h, vis = new Uint8Array(N), owner = new Int32Array(N).fill(-1);
+  const off = [-w - 1, -w, -w + 1, -1, 1, w - 1, w, w + 1];
+  const DX = [-1, 0, 1, -1, 1, -1, 0, 1], DY = [-1, -1, -1, 0, 0, 1, 1, 1];
+  const out = [];
+
+  function pick(cur, hx, hy) {
+    let best = -1, bs = -9;
+    for (let k = 0; k < 8; k++) {
+      const n = cur + off[k];
+      if (!a[n] || vis[n]) continue;
+      const dx = DX[k], dy = DY[k], diag = dx && dy;
+      let sc = (dx * hx + dy * hy) / (diag ? 1.4142 : 1);
+      if (!diag) sc += 0.05;
+      if (sc > bs) { bs = sc; best = k; }
+    }
+    return best;
+  }
+  function extend(start, hx, hy, list, id) {
+    let cur = start;
+    for (;;) {
+      const k = pick(cur, hx, hy);
+      if (k < 0) break;
+      const n = cur + off[k];
+      vis[n] = 1; owner[n] = id; list.push(n);
+      const dx = DX[k], dy = DY[k], L = Math.hypot(dx, dy);
+      hx = dx / L; hy = dy / L; cur = n;
+    }
+  }
+  function attach(px, id) {
+    // conecta el extremo con un píxel vecino que pertenezca a otro trazo (uniones en T / cruces)
+    let best = -1, bd = 9;
+    for (let k = 0; k < 8; k++) {
+      const n = px + off[k];
+      if (a[n] && owner[n] !== -1 && owner[n] !== id) { const d = (DX[k] && DY[k]) ? 1.5 : 1; if (d < bd) { bd = d; best = n; } }
+    }
+    return best;
+  }
+  function run(s) {
+    if (vis[s]) return;
+    const id = out.length;
+    vis[s] = 1; owner[s] = id;
+    const fwd = [], bwd = [];
+    extend(s, 0, 0, fwd, id);
+    let hx = 0, hy = 0;
+    if (fwd.length) {
+      const f = fwd[0];
+      hx = (s % w) - (f % w); hy = ((s / w) | 0) - ((f / w) | 0);
+      const L = Math.hypot(hx, hy); hx /= L; hy /= L;
+    }
+    extend(s, hx, hy, bwd, id);
+    bwd.reverse();
+    const list = bwd.concat([s], fwd);
+    if (list.length < 2) { return; }
+    const f0 = list[0], l0 = list[list.length - 1];
+    let closed = false;
+    if (list.length >= 4 && Math.abs((f0 % w) - (l0 % w)) <= 1 && Math.abs(((f0 / w) | 0) - ((l0 / w) | 0)) <= 1) closed = true;
+    if (!closed) {
+      const e1 = attach(l0, id); if (e1 >= 0) list.push(e1);
+      const e0 = attach(f0, id); if (e0 >= 0) list.unshift(e0);
+    }
+    out.push({ points: list.map(ptFn), closed });
+  }
+
+  const starts = [];
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x;
+    if (!a[i]) continue;
+    let c = 0;
+    for (let k = 0; k < 8; k++) if (a[i + off[k]]) c++;
+    if (c === 1) starts.push(i);
+  }
+  for (const s of starts) run(s);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; if (a[i] && !vis[i]) run(i); }
+  return out;
+}
+
+/* Marching Squares con interpolación lineal. Dentro = f > 0. El borde de la imagen debe ser "fuera". */
+function contoursFromField(f, w, h) {
+  const idMap = new Map(), px = [], py = [];
+  const pt = (e) => {
+    let k = idMap.get(e);
+    if (k !== undefined) return k;
+    const base = e >> 1, x = base % w, y = (base / w) | 0;
+    let X, Y;
+    if (e & 1) { const v0 = f[base], v1 = f[base + w]; X = x; Y = y + v0 / (v0 - v1); }
+    else { const v0 = f[base], v1 = f[base + 1]; X = x + v0 / (v0 - v1); Y = y; }
+    k = px.length; px.push(X); py.push(Y); idMap.set(e, k);
+    return k;
+  };
+  const sa = [], sb = [];
+  const add = (p, q) => { sa.push(pt(p)); sb.push(pt(q)); };
+  for (let y = 0; y < h - 1; y++) {
+    for (let x = 0; x < w - 1; x++) {
+      const i = y * w + x;
+      const A = f[i] > 0, B = f[i + 1] > 0, C = f[i + w + 1] > 0, D = f[i + w] > 0;
+      const code = (A ? 8 : 0) | (B ? 4 : 0) | (C ? 2 : 0) | (D ? 1 : 0);
+      if (code === 0 || code === 15) continue;
+      const T = 2 * i, R = 2 * (i + 1) + 1, Bt = 2 * (i + w), L = 2 * i + 1;
+      switch (code) {
+        case 1: case 14: add(L, Bt); break;
+        case 2: case 13: add(Bt, R); break;
+        case 3: case 12: add(L, R); break;
+        case 4: case 11: add(T, R); break;
+        case 6: case 9: add(T, Bt); break;
+        case 7: case 8: add(L, T); break;
+        case 5: { const c = (f[i] + f[i + 1] + f[i + w] + f[i + w + 1]) > 0; if (c) { add(L, T); add(Bt, R); } else { add(T, R); add(L, Bt); } break; }
+        case 10: { const c = (f[i] + f[i + 1] + f[i + w] + f[i + w + 1]) > 0; if (c) { add(T, R); add(L, Bt); } else { add(L, T); add(Bt, R); } break; }
+      }
+    }
+  }
+  const nP = px.length, nS = sa.length;
+  const adjA = new Int32Array(nP).fill(-1), adjB = new Int32Array(nP).fill(-1);
+  for (let s = 0; s < nS; s++) {
+    let p = sa[s]; if (adjA[p] < 0) adjA[p] = s; else adjB[p] = s;
+    p = sb[s]; if (adjA[p] < 0) adjA[p] = s; else adjB[p] = s;
+  }
+  const used = new Uint8Array(nS), res = [];
+  function walk(sp, s0) {
+    const pts = [sp];
+    let cur = sp, s = s0;
+    while (s >= 0 && !used[s]) {
+      used[s] = 1;
+      const nx = sa[s] === cur ? sb[s] : sa[s];
+      pts.push(nx); cur = nx;
+      if (cur === sp) break;
+      const a = adjA[cur], b = adjB[cur];
+      s = (a >= 0 && !used[a]) ? a : ((b >= 0 && !used[b]) ? b : -1);
+    }
+    const closed = pts.length > 3 && cur === sp;
+    if (closed) pts.pop();
+    res.push({ points: pts.map(k => ({ x: px[k] + 0.5, y: py[k] + 0.5 })), closed });
+  }
+  for (let p = 0; p < nP; p++) if (adjA[p] >= 0 && adjB[p] < 0 && !used[adjA[p]]) walk(p, adjA[p]);
+  for (let s = 0; s < nS; s++) if (!used[s]) walk(sa[s], s);
+  return res;
+}
+
+/* Une extremos de trazos abiertos cercanos y con dirección compatible (rejilla espacial: rápido) */
+function mergeGaps(polys, maxDist) {
+  const closedL = [], open = [];
+  for (const p of polys) { if (p.closed) closedL.push(p); else if (p.points.length >= 2) open.push(p.points); }
+  const n = open.length;
+  if (n < 1 || maxDist <= 0) return polys;
+  const E = 2 * n, ex = new Float64Array(E), ey = new Float64Array(E), tx = new Float64Array(E), ty = new Float64Array(E);
+  for (let i = 0; i < n; i++) {
+    const pts = open[i], L = pts.length, kk = Math.min(L - 1, 4);
+    const s = pts[0], sb = pts[kk];
+    ex[2 * i] = s.x; ey[2 * i] = s.y;
+    let dx = s.x - sb.x, dy = s.y - sb.y, m = Math.hypot(dx, dy) || 1;
+    tx[2 * i] = dx / m; ty[2 * i] = dy / m;
+    const e = pts[L - 1], eb = pts[L - 1 - kk];
+    ex[2 * i + 1] = e.x; ey[2 * i + 1] = e.y;
+    dx = e.x - eb.x; dy = e.y - eb.y; m = Math.hypot(dx, dy) || 1;
+    tx[2 * i + 1] = dx / m; ty[2 * i + 1] = dy / m;
+  }
+  const cs = Math.max(1, maxDist), grid = new Map();
+  for (let e = 0; e < E; e++) {
+    const key = Math.floor(ex[e] / cs) + ',' + Math.floor(ey[e] / cs);
+    let l = grid.get(key); if (!l) { l = []; grid.set(key, l); } l.push(e);
+  }
+  const cand = [];
+  for (let a = 0; a < E; a++) {
+    const cx = Math.floor(ex[a] / cs), cy = Math.floor(ey[a] / cs);
+    for (let gx = cx - 1; gx <= cx + 1; gx++) for (let gy = cy - 1; gy <= cy + 1; gy++) {
+      const l = grid.get(gx + ',' + gy);
+      if (!l) continue;
+      for (const b of l) {
+        if (b <= a) continue;
+        const pa = a >> 1, pb = b >> 1;
+        if (pa === pb && open[pa].length < 8) continue;
+        const dx = ex[b] - ex[a], dy = ey[b] - ey[a], d = Math.hypot(dx, dy);
+        if (d > maxDist) continue;
+        if (d > 1.5) {
+          const ux = dx / d, uy = dy / d;
+          if (tx[a] * ux + ty[a] * uy < 0.3) continue;
+          if (-tx[b] * ux - ty[b] * uy < 0.3) continue;
+        }
+        cand.push([d, a, b]);
+      }
+    }
+  }
+  cand.sort((p, q) => p[0] - q[0]);
+  const link = new Int32Array(E).fill(-1);
+  for (const c of cand) { const a = c[1], b = c[2]; if (link[a] < 0 && link[b] < 0) { link[a] = b; link[b] = a; } }
+  const seen = new Uint8Array(n), out = closedL.slice();
+  function emit(entry) {
+    const pts = []; let e = entry, closed = false;
+    for (;;) {
+      const p = e >> 1;
+      if (seen[p]) { closed = true; break; }
+      seen[p] = 1;
+      const src = open[p];
+      if ((e & 1) === 0) { for (let k = 0; k < src.length; k++) pts.push(src[k]); }
+      else { for (let k = src.length - 1; k >= 0; k--) pts.push(src[k]); }
+      const nx = link[e ^ 1];
+      if (nx < 0) break;
+      e = nx;
+    }
+    out.push({ points: pts, closed });
+  }
+  for (let e = 0; e < E; e++) if (link[e] < 0 && !seen[e >> 1]) emit(e);
+  for (let p = 0; p < n; p++) if (!seen[p]) emit(2 * p);
+  return out;
+}
+
+function polyLen(poly) {
+  const p = poly.points; let L = 0;
+  for (let i = 1; i < p.length; i++) L += Math.hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y);
+  if (poly.closed && p.length > 2) L += Math.hypot(p[0].x - p[p.length - 1].x, p[0].y - p[p.length - 1].y);
+  return L;
+}
+
+/* Suaviza el escalonado de píxeles (promedio 1-2-1) conservando extremos */
+function relax(pts, closed, iters) {
+  for (let it = 0; it < iters; it++) {
+    const n = pts.length;
+    if (n < 3) return pts;
+    const o = new Array(n);
+    for (let i = 0; i < n; i++) {
+      if (!closed && (i === 0 || i === n - 1)) { o[i] = pts[i]; continue; }
+      const a = pts[(i - 1 + n) % n], b = pts[i], c = pts[(i + 1) % n];
+      o[i] = { x: (a.x + 2 * b.x + c.x) / 4, y: (a.y + 2 * b.y + c.y) / 4 };
+    }
+    pts = o;
+  }
+  return pts;
+}
+
+function perp(pt, A, B) {
+  let dx = B.x - A.x, dy = B.y - A.y;
+  const m = Math.hypot(dx, dy);
+  if (m > 0) { dx /= m; dy /= m; }
+  const vx = pt.x - A.x, vy = pt.y - A.y, dot = dx * vx + dy * vy;
+  return Math.hypot(vx - dot * dx, vy - dot * dy);
+}
+function simplifyDP(pts, eps) {
+  const n = pts.length;
+  if (n < 3 || eps <= 0) return pts;
+  const keep = new Uint8Array(n); keep[0] = keep[n - 1] = 1;
+  const st = [[0, n - 1]];
+  while (st.length) {
+    const [a, b] = st.pop();
+    let dm = 0, idx = -1;
+    for (let i = a + 1; i < b; i++) { const d = perp(pts[i], pts[a], pts[b]); if (d > dm) { dm = d; idx = i; } }
+    if (dm > eps && idx > 0) { keep[idx] = 1; st.push([a, idx], [idx, b]); }
+  }
+  const o = []; for (let i = 0; i < n; i++) if (keep[i]) o.push(pts[i]);
+  return o;
+}
+function simplifyClosed(pts, eps) {
+  const n = pts.length;
+  if (n < 4 || eps <= 0) return pts;
+  let k = 0, dm = 0;
+  for (let i = 1; i < n; i++) { const d = Math.hypot(pts[i].x - pts[0].x, pts[i].y - pts[0].y); if (d > dm) { dm = d; k = i; } }
+  const A = simplifyDP(pts.slice(0, k + 1), eps);
+  const B = simplifyDP(pts.slice(k).concat([pts[0]]), eps);
+  return A.slice(0, -1).concat(B.slice(0, -1));
+}
+
+/* Polilínea -> "d" de SVG. Bézier suave que respeta las esquinas (ángulos cerrados quedan en punta) */
+function pathD(points, closed, smooth) {
+  const n = points.length;
+  if (n < 2) return '';
+  const f = v => +v.toFixed(2);
+  if (smooth <= 0.02 || n < 3) {
+    let d = 'M' + f(points[0].x) + ' ' + f(points[0].y);
+    for (let i = 1; i < n; i++) d += 'L' + f(points[i].x) + ' ' + f(points[i].y);
+    return d + (closed ? 'Z' : '');
+  }
+  const tx = new Float64Array(n), ty = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const p = points[i];
+    if (!closed && (i === 0 || i === n - 1)) {
+      const q = i === 0 ? points[1] : points[n - 2];
+      let dx = i === 0 ? q.x - p.x : p.x - q.x, dy = i === 0 ? q.y - p.y : p.y - q.y;
+      const m = Math.hypot(dx, dy) || 1; tx[i] = dx / m; ty[i] = dy / m; continue;
+    }
+    const a = points[(i - 1 + n) % n], b = points[(i + 1) % n];
+    const ax = p.x - a.x, ay = p.y - a.y, bx = b.x - p.x, by = b.y - p.y;
+    const la = Math.hypot(ax, ay), lb = Math.hypot(bx, by);
+    if (la < 1e-6 || lb < 1e-6) { tx[i] = 0; ty[i] = 0; continue; }
+    const cos = (ax * bx + ay * by) / (la * lb);
+    if (cos < 0.5) { tx[i] = 0; ty[i] = 0; continue; }
+    let sx = ax / la + bx / lb, sy = ay / la + by / lb;
+    const m = Math.hypot(sx, sy) || 1; tx[i] = sx / m; ty[i] = sy / m;
+  }
+  let d = 'M' + f(points[0].x) + ' ' + f(points[0].y);
+  const segs = closed ? n : n - 1, k = smooth * 0.39;
+  for (let i = 0; i < segs; i++) {
+    const j = (i + 1) % n, p = points[i], q = points[j];
+    const len = Math.hypot(q.x - p.x, q.y - p.y) * k;
+    if (tx[i] === 0 && ty[i] === 0 && tx[j] === 0 && ty[j] === 0) { d += 'L' + f(q.x) + ' ' + f(q.y); continue; }
+    d += 'C' + f(p.x + tx[i] * len) + ' ' + f(p.y + ty[i] * len) + ' ' + f(q.x - tx[j] * len) + ' ' + f(q.y - ty[j] * len) + ' ' + f(q.x) + ' ' + f(q.y);
+  }
+  return d + (closed ? 'Z' : '');
+}
+
+/* ---------- Canal completo ---------- */
+function getBlur(img, sigma, cache) {
+  if (!cache.blur || cache.blur.sigma !== sigma || cache.blur.img !== img) cache.blur = { sigma, img, data: gaussianBlur(img.gray, img.w, img.h, sigma) };
+  return cache.blur.data;
+}
+
+function vectorize(img, p, cache) {
+  const w = img.w, h = img.h, N = w * h;
+  let polys, pixelMode = true;
+
+  if (p.mode === 'edge') {
+    if (!cache.grad || cache.grad.sigma !== p.blur || cache.grad.img !== img) {
+      const g = computeGradient(getBlur(img, p.blur, cache), w, h);
+      cache.grad = { sigma: p.blur, img, mag: g.mag, gx: g.gx, gy: g.gy, nms: nonMaxSuppress(g.mag, g.gx, g.gy, w, h) };
+    }
+    const G = cache.grad;
+    const pk = s => 0.4 / Math.sqrt(s * s + 0.3);
+    const sc = pk(p.blur) / pk(1.4);
+    const hi = (2 + 38 * Math.pow((100 - p.thr) / 100, 1.5)) * sc;
+    const lo = hi * 0.4;
+    const e = hysteresis(G.nms, w, h, lo, hi);
+    thinZS(e, w, h);
+    polys = tracePixels(e, w, h, makeSubpixel(G.mag, G.gx, G.gy, w));
+  } else if (p.mode === 'skel') {
+    const bl = getBlur(img, p.blur, cache), T = p.thr, bin = new Uint8Array(N);
+    for (let i = 0; i < N; i++) bin[i] = (p.invert ? bl[i] > 255 - T : bl[i] < T) ? 1 : 0;
+    for (let x = 0; x < w; x++) { bin[x] = 0; bin[(h - 1) * w + x] = 0; }
+    for (let y = 0; y < h; y++) { bin[y * w] = 0; bin[y * w + w - 1] = 0; }
+    thinZS(bin, w, h);
+    polys = tracePixels(bin, w, h, i => ({ x: (i % w) + 0.5, y: ((i / w) | 0) + 0.5 }));
+  } else {
+    pixelMode = false;
+    const useA = p.useAlpha && img.alpha;
+    const bl = gaussianBlur(useA ? img.alpha : img.gray, w, h, p.blur);
+    const f = new Float32Array(N), T = p.thr;
+    if (useA) { for (let i = 0; i < N; i++) f[i] = p.invert ? 127.5 - bl[i] : bl[i] - 127.5; }
+    else if (p.invert) { for (let i = 0; i < N; i++) f[i] = bl[i] - (255 - T); }
+    else { for (let i = 0; i < N; i++) f[i] = T - bl[i]; }
+    for (let x = 0; x < w; x++) { f[x] = -1; f[(h - 1) * w + x] = -1; }
+    for (let y = 0; y < h; y++) { f[y * w] = -1; f[y * w + w - 1] = -1; }
+    polys = contoursFromField(f, w, h);
+  }
+
+  if (pixelMode && p.mergeGap > 0) polys = mergeGaps(polys, p.mergeGap);
+  if (p.minLen > 0) polys = polys.filter(q => polyLen(q) >= p.minLen);
+
+  const res = [];
+  for (const q of polys) {
+    let pts = q.points;
+    if (pixelMode) pts = relax(pts, q.closed, 2);
+    pts = q.closed ? simplifyClosed(pts, p.simplify) : simplifyDP(pts, p.simplify);
+    if (pts.length >= (q.closed ? 3 : 2)) res.push({ points: pts, closed: q.closed });
+  }
+  return res;
+}
+
+return { vectorize, pathD, gaussianBlur, computeGradient, nonMaxSuppress, hysteresis, thinZS, tracePixels, contoursFromField, mergeGaps };
+})();
+/* ===== ENGINE END ===== */
+
+/* =====================================================================
+   INTERFAZ
+   ===================================================================== */
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const DEFAULTS = () => ({
+  P: { edge: { thr: 65, blur: 1.4 }, sil: { thr: 128, blur: 1.0 }, skel: { thr: 110, blur: 0.8 } },
+  minLen: 10, mergeGap: 4, simplify: 0.8, smooth: 0.5, strokeWidth: 1.5
+});
+const state = Object.assign({
+  loaded: false, w: 600, h: 600, origW: 600, origH: 600, img: null, cache: {}, hasAlpha: false, useAlpha: true,
+  mode: 'edge', invert: false,
+  renderStyle: 'stroke', strokeColor: '#00f0ff', showNodes: false, exportMode: 'cnc',
+  viewMode: 'vector', zoom: 1, panX: 0, panY: 0, autoFit: true,
+  paths: [], timer: null, activePanel: 'thr', lastMs: 0
+}, DEFAULTS());
+
+const MODES = {
+  edge: { name: 'Bordes', sub: 'Cualquier imagen' },
+  skel: { name: 'Línea central', sub: 'Trazos / dibujos' },
+  sil:  { name: 'Silueta', sub: 'Formas / logos' }
+};
+const cur = () => state.P[state.mode];
+
+/* ---------- Definición de controles (un botón + un slider por cada uno) ---------- */
+const thrDef = () => state.mode === 'edge'
+  ? { title: 'Sensibilidad de bordes', short: 'Sensibilidad', min: 1, max: 100, step: 1, dflt: DEFAULTS().P.edge.thr, fmt: v => String(v), lo: 'Solo bordes fuertes', hi: 'Muchos detalles' }
+  : { title: 'Umbral de tinta', short: 'Umbral', min: 1, max: 254, step: 1, dflt: DEFAULTS().P[state.mode].thr, fmt: v => String(v), lo: 'Menos tinta', hi: 'Más tinta' };
+
+const CTRL = [
+  { id: 'mode', short: 'Modo', kind: 'mode' },
+  { id: 'thr', kind: 'slider', dyn: thrDef, get: () => cur().thr, set: v => { cur().thr = v; } },
+  { id: 'blur', kind: 'slider', title: 'Suavizado de imagen (quita ruido)', short: 'Suavizado', min: 0, max: 5, step: 0.1, dflt: null,
+    dyn: () => ({ title: 'Suavizado de imagen (quita ruido)', short: 'Suavizado', min: 0, max: 5, step: 0.1, dflt: DEFAULTS().P[state.mode].blur, fmt: v => v.toFixed(1), lo: 'Más nítido / fiel', hi: 'Más suave / menos ruido' }),
+    get: () => cur().blur, set: v => { cur().blur = v; } },
+  { id: 'minLen', kind: 'slider', title: 'Largo mínimo de línea', short: 'Largo mín.', min: 0, max: 200, step: 1, dflt: 10, fmt: v => v + ' px', lo: 'Conservar todo', hi: 'Quitar motas y ruido', get: () => state.minLen, set: v => { state.minLen = v; } },
+  { id: 'merge', kind: 'slider', title: 'Unir líneas cercanas', short: 'Unir', min: 0, max: 40, step: 1, dflt: 4, fmt: v => v + ' px', lo: 'No unir', hi: 'Cierra huecos', modes: ['edge', 'skel'], get: () => state.mergeGap, set: v => { state.mergeGap = v; } },
+  { id: 'simp', kind: 'slider', title: 'Simplificar nodos', short: 'Simplificar', min: 0, max: 6, step: 0.1, dflt: 0.8, fmt: v => v.toFixed(1) + ' px', lo: 'Máxima fidelidad', hi: 'Menos nodos', get: () => state.simplify, set: v => { state.simplify = v; } },
+  { id: 'curve', kind: 'slider', light: true, title: 'Suavizado de curvas', short: 'Curvas', min: 0, max: 1, step: 0.05, dflt: 0.5, fmt: v => v.toFixed(2), lo: 'Líneas rectas', hi: 'Curvas Bézier', get: () => state.smooth, set: v => { state.smooth = v; } },
+  { id: 'width', kind: 'slider', light: true, title: 'Grosor de línea (vista)', short: 'Grosor', min: 0.2, max: 6, step: 0.1, dflt: 1.5, fmt: v => v.toFixed(1) + ' px', lo: 'Fino', hi: 'Grueso', get: () => state.strokeWidth, set: v => { state.strokeWidth = v; } },
+  { id: 'style', short: 'Estilo', kind: 'style' }
+];
+const resolve = def => def.dyn ? Object.assign({}, def, def.dyn()) : def;
+const visible = def => !def.modes || def.modes.includes(state.mode);
+
+/* ---------- Construcción de la interfaz ---------- */
+function buildUI() {
+  const host = $('panelHost'), chips = $('chips');
+  for (const def of CTRL) {
+    const c = document.createElement('button');
+    c.className = 'chip'; c.dataset.id = def.id;
+    c.innerHTML = '<span class="cl"></span><span class="cv"></span>';
+    c.addEventListener('click', () => togglePanel(def.id));
+    chips.appendChild(c);
+
+    const p = document.createElement('div');
+    p.className = 'panel'; p.id = 'panel-' + def.id; p.hidden = true;
+    if (def.kind === 'slider') {
+      p.innerHTML = '<div class="p-head"><span class="p-title"></span><span class="p-val mono"></span><button class="p-reset" title="Valor por defecto">↺</button></div>' +
+        '<div class="p-row"><button class="step" data-d="-1">−</button><input type="range"><button class="step" data-d="1">+</button></div>' +
+        '<div class="p-hint"><span class="lo"></span><span class="hi"></span></div>';
+      const inp = p.querySelector('input');
+      const apply = v => {
+        const D = resolve(def);
+        v = clamp(+v.toFixed(3), D.min, D.max);
+        def.set(v); syncControl(def);
+        if (def.light) renderSVG(); else schedule();
+      };
+      inp.addEventListener('input', () => apply(parseFloat(inp.value)));
+      p.querySelectorAll('.step').forEach(b => b.addEventListener('click', () => { const D = resolve(def); apply(def.get() + (+b.dataset.d) * D.step); }));
+      p.querySelector('.p-reset').addEventListener('click', () => apply(resolve(def).dflt));
+    } else if (def.kind === 'mode') {
+      p.innerHTML = '<div class="big-seg c3" id="modeSeg">' +
+        Object.keys(MODES).map(k => `<button data-m="${k}">${MODES[k].name}<small>${MODES[k].sub}</small></button>`).join('') + '</div>' +
+        '<div class="opt-row" id="rowInvert"><label><input type="checkbox" id="chkInvert"><span>Invertir (líneas claras sobre fondo oscuro)</span></label></div>' +
+        '<div class="opt-row" id="rowAlpha" hidden><label><input type="checkbox" id="chkAlpha"><span>Usar transparencia del PNG como silueta</span></label></div>' +
+        '<div class="opt-row"><span style="color:var(--mut);font-size:11px">Bordes = foto/render · Línea central = dibujo a tinta · Silueta = contorno de formas</span><button class="link-btn" id="btnResetAll">Restablecer todo</button></div>';
+      p.querySelectorAll('[data-m]').forEach(b => b.addEventListener('click', () => setMode(b.dataset.m)));
+      p.querySelector('#chkInvert').addEventListener('change', e => { state.invert = e.target.checked; schedule(); });
+      p.querySelector('#chkAlpha').addEventListener('change', e => { state.useAlpha = e.target.checked; schedule(); });
+      p.querySelector('#btnResetAll').addEventListener('click', resetAll);
+    } else if (def.kind === 'style') {
+      p.innerHTML = '<div class="sub-label" style="margin-top:0">Estilo de dibujo (vista)</div>' +
+        '<div class="big-seg c3b" id="styleSeg"><button data-s="stroke">Contorno</button><button data-s="fill">Relleno</button><button data-s="both">Ambos</button></div>' +
+        '<div class="opt-row"><label>Color de línea <input type="color" id="colorPick"></label><label><input type="checkbox" id="chkNodes"><span>Mostrar nodos</span></label></div>' +
+        '<div class="sub-label">Formato al exportar</div>' +
+        '<div class="big-seg c2" id="exportSeg"><button data-e="cnc">CNC / Láser<small>trazos sueltos, sin relleno</small></button><button data-e="graphic">Gráfico<small>usa el estilo de la vista</small></button></div>';
+      p.querySelectorAll('[data-s]').forEach(b => b.addEventListener('click', () => { state.renderStyle = b.dataset.s; syncStyle(); renderSVG(); }));
+      p.querySelectorAll('[data-e]').forEach(b => b.addEventListener('click', () => { state.exportMode = b.dataset.e; syncStyle(); }));
+      p.querySelector('#colorPick').addEventListener('input', e => { state.strokeColor = e.target.value; syncStyle(); renderSVG(); });
+      p.querySelector('#chkNodes').addEventListener('change', e => { state.showNodes = e.target.checked; renderSVG(); });
+    }
+    host.appendChild(p);
+  }
+}
+
+function syncControl(def) {
+  const D = resolve(def), p = $('panel-' + def.id), chip = document.querySelector(`.chip[data-id="${def.id}"]`);
+  const v = def.get();
+  chip.querySelector('.cl').textContent = D.short;
+  chip.querySelector('.cv').textContent = D.fmt(v);
+  p.querySelector('.p-title').textContent = D.title;
+  p.querySelector('.p-val').textContent = D.fmt(v);
+  const inp = p.querySelector('input');
+  if (+inp.min !== D.min) inp.min = D.min;
+  if (+inp.max !== D.max) inp.max = D.max;
+  inp.step = D.step;
+  if (+inp.value !== v) inp.value = v;
+  p.querySelector('.lo').textContent = D.lo;
+  p.querySelector('.hi').textContent = D.hi;
+}
+function syncStyle() {
+  const sc = document.querySelector('.chip[data-id="style"]');
+  sc.querySelector('.cl').textContent = 'Estilo';
+  sc.querySelector('.cv').innerHTML = `<i class="sw" style="background:${state.strokeColor}"></i>`;
+  document.querySelectorAll('#styleSeg button').forEach(b => b.classList.toggle('on', b.dataset.s === state.renderStyle));
+  document.querySelectorAll('#exportSeg button').forEach(b => b.classList.toggle('on', b.dataset.e === state.exportMode));
+  $('colorPick').value = state.strokeColor;
+  $('chkNodes').checked = state.showNodes;
+}
+function syncMode() {
+  const mc = document.querySelector('.chip[data-id="mode"]');
+  mc.querySelector('.cl').textContent = 'Modo';
+  mc.querySelector('.cv').textContent = MODES[state.mode].name;
+  document.querySelectorAll('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.m === state.mode));
+  $('chkInvert').checked = state.invert;
+  $('rowInvert').hidden = state.mode === 'edge';
+  $('rowAlpha').hidden = !(state.hasAlpha && state.mode === 'sil');
+  $('chkAlpha').checked = state.useAlpha;
+}
+function syncAll() {
+  syncMode(); syncStyle();
+  for (const def of CTRL) {
+    const chip = document.querySelector(`.chip[data-id="${def.id}"]`);
+    chip.hidden = !visible(def);
+    if (def.kind === 'slider') syncControl(def);
+  }
+  const act = CTRL.find(d => d.id === state.activePanel);
+  if (act && !visible(act)) state.activePanel = 'thr';
+  updatePanels();
+}
+function updatePanels() {
+  const host = $('panelHost');
+  host.hidden = !state.activePanel;
+  document.querySelectorAll('.panel').forEach(p => { p.hidden = p.id !== 'panel-' + state.activePanel; });
+  document.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c.dataset.id === state.activePanel));
+  const on = document.querySelector('.chip.on');
+  if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+function togglePanel(id) { state.activePanel = state.activePanel === id ? null : id; updatePanels(); }
+
+function setMode(m) {
+  state.mode = m;
+  syncAll();
+  schedule();
+}
+function resetAll() {
+  Object.assign(state, DEFAULTS());
+  syncAll(); renderSVG(); schedule();
+  toast('Parámetros restablecidos');
+}
+
+/* ---------- Procesado ---------- */
+function params() {
+  const P = cur();
+  return { mode: state.mode, thr: P.thr, blur: P.blur, invert: state.invert, useAlpha: state.hasAlpha && state.useAlpha,
+           minLen: state.minLen, mergeGap: state.mergeGap, simplify: state.simplify };
+}
+function setBusy(b) { $('dot').className = b ? 'busy' : ''; }
+function schedule() {
+  if (!state.loaded) return;
+  setBusy(true);
+  clearTimeout(state.timer);
+  state.timer = setTimeout(run, 40);
+}
+function run() {
+  const t0 = performance.now();
+  try { state.paths = Engine.vectorize(state.img, params(), state.cache); }
+  catch (err) { console.error(err); state.paths = []; toast('Error al procesar: ' + err.message, 'error'); }
+  state.lastMs = Math.round(performance.now() - t0);
+  renderSVG();
+  setBusy(false);
+}
+
+function renderSVG() {
+  const w = state.w, h = state.h;
+  let nodes = 0, ds = [], circ = '';
+  for (const p of state.paths) {
+    nodes += p.points.length;
+    ds.push(Engine.pathD(p.points, p.closed, state.smooth));
+    if (state.showNodes) for (const q of p.points) circ += `<circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="2" fill="#f43f5e"/>`;
+  }
+  let fill = 'none', stroke = state.strokeColor;
+  if (state.renderStyle === 'fill') { fill = state.strokeColor; stroke = 'none'; }
+  else if (state.renderStyle === 'both') { fill = state.strokeColor + '44'; }
+  $('svgBox').innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">` +
+    `<path d="${ds.join('')}" fill="${fill}" fill-rule="evenodd" stroke="${stroke}" stroke-width="${state.strokeWidth}" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>` +
+    (circ ? `<g>${circ}</g>` : '') + '</svg>';
+  $('statText').innerHTML = `<b>${state.paths.length}</b> trazos · <b>${nodes}</b> nodos · ${state.lastMs} ms`;
+  updateView();
+}
+function updateView() {
+  const o = $('origCanvas'), s = $('svgBox');
+  if (state.viewMode === 'vector') { o.style.opacity = 0; s.style.opacity = 1; }
+  else if (state.viewMode === 'overlay') { o.style.opacity = 0.4; s.style.opacity = 1; }
+  else { o.style.opacity = 1; s.style.opacity = 0; }
+  document.querySelectorAll('#viewTabs button').forEach(b => b.classList.toggle('on', b.dataset.view === state.viewMode));
+}
+
+/* ---------- Exportar ---------- */
+function buildExportSVG() {
+  const k = state.origW / state.w, W = state.origW, H = state.origH;
+  const sp = pts => pts.map(p => ({ x: p.x * k, y: p.y * k }));
+  const head = `<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n<svg xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="0 0 ${W} ${H}" width="${W}px" height="${H}px">`;
+  if (state.exportMode === 'cnc') {
+    const body = state.paths.map((p, i) => `  <path id="trazo_${i + 1}" d="${Engine.pathD(sp(p.points), p.closed, state.smooth)}"/>`).join('\n');
+    return `${head}\n  <title>VectorStudio CAD Export</title>\n  <g id="capa_corte" fill="none" stroke="#000000" stroke-width="0.5" stroke-linecap="round" stroke-linejoin="round">\n${body}\n  </g>\n</svg>`;
+  }
+  const d = state.paths.map(p => Engine.pathD(sp(p.points), p.closed, state.smooth)).join('');
+  const fill = state.renderStyle === 'stroke' ? 'none' : state.strokeColor;
+  const stroke = state.renderStyle === 'fill' ? 'none' : state.strokeColor;
+  return `${head}\n  <title>VectorStudio Graphic Export</title>\n  <path d="${d}" fill="${fill}" fill-rule="evenodd" stroke="${stroke}" stroke-width="${state.strokeWidth * k}" stroke-linecap="round" stroke-linejoin="round"/>\n</svg>`;
+}
+function copySVG() {
+  if (!state.paths.length) return toast('No hay vectores para copiar', 'error');
+  const txt = buildExportSVG();
+  const fallback = () => {
+    const ta = document.createElement('textarea'); ta.value = txt; ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select();
+    let ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+    document.body.removeChild(ta);
+    toast(ok ? 'Código SVG copiado' : 'No se pudo copiar', ok ? 'success' : 'error');
+  };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(txt).then(() => toast('Código SVG copiado', 'success'), fallback);
+  else fallback();
+}
+function downloadSVG() {
+  if (!state.paths.length) return toast('No hay vectores para descargar', 'error');
+  const blob = new Blob([buildExportSVG()], { type: 'image/svg+xml;charset=utf-8' });
+  const url = URL.createObjectURL(blob), a = document.createElement('a');
+  a.href = url; a.download = `vectorizado_${Date.now()}.svg`;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  toast('Archivo .SVG descargado', 'success');
+}
+
+function toast(msg, type) {
+  const t = document.createElement('div');
+  t.className = 'toast ' + (type || ''); t.textContent = msg;
+  $('toasts').appendChild(t);
+  setTimeout(() => { t.style.opacity = 0; t.style.transform = 'translateY(-8px)'; setTimeout(() => t.remove(), 320); }, 2600);
+}
+
+/* ---------- Carga de imagen ---------- */
+/* Fracción de píxeles "no fondo" que pertenecen a zonas anchas (sobreviven a una ventana de erosión) */
+function thickFraction(gray, w, h, nonbg) {
+  if (!nonbg) return 0;
+  const r = Math.max(3, Math.round(Math.min(w, h) * 0.012)), W1 = w + 1, win = (2 * r + 1) * (2 * r + 1);
+  const I = new Int32Array(W1 * (h + 1));
+  for (let y = 0; y < h; y++) {
+    let row = 0;
+    for (let x = 0; x < w; x++) { row += gray[y * w + x] < 235 ? 1 : 0; I[(y + 1) * W1 + x + 1] = I[y * W1 + x + 1] + row; }
+  }
+  let surv = 0;
+  for (let y = r; y < h - r; y++) for (let x = r; x < w - r; x++) {
+    if (gray[y * w + x] >= 235) continue;
+    const x0 = x - r, y0 = y - r, x1 = x + r + 1, y1 = y + r + 1;
+    if (I[y1 * W1 + x1] - I[y0 * W1 + x1] - I[y1 * W1 + x0] + I[y0 * W1 + x0] === win) surv++;
+  }
+  return surv / nonbg;
+}
+function loadImageFromSource(src, opts) {
+  opts = opts || {};
+  const im = new Image();
+  im.onload = () => {
+    const ow = im.naturalWidth, oh = im.naturalHeight, big = Math.max(ow, oh);
+    const MAXD = 1400, MIND = 800;
+    let k = 1;
+    if (big > MAXD) k = MAXD / big;
+    else if (big < MIND) k = Math.min(4, Math.ceil(MIND / big));
+    const w = Math.max(16, Math.round(ow * k)), h = Math.max(16, Math.round(oh * k));
+    const cv = $('origCanvas');
+    cv.width = w; cv.height = h;
+    const ctx = cv.getContext('2d', { willReadFrequently: true });
+    ctx.imageSmoothingQuality = 'high';
+    ctx.clearRect(0, 0, w, h);
+    ctx.drawImage(im, 0, 0, w, h);
+    const raw = ctx.getImageData(0, 0, w, h).data, N = w * h;
+    let transp = 0;
+    for (let i = 3; i < raw.length; i += 4) if (raw[i] < 200) transp++;
+    const hasAlpha = transp > N * 0.01;
+    let alpha = null;
+    if (hasAlpha) { alpha = new Float32Array(N); for (let i = 0, q = 3; i < N; i++, q += 4) alpha[i] = raw[q]; }
+    ctx.globalCompositeOperation = 'destination-over'; ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h); ctx.globalCompositeOperation = 'source-over';
+    const d = ctx.getImageData(0, 0, w, h).data;
+    const gray = new Float32Array(N);
+    let nonbg = 0;
+    for (let i = 0, q = 0; i < N; i++, q += 4) {
+      const g = 0.2126 * d[q] + 0.7152 * d[q + 1] + 0.0722 * d[q + 2];
+      gray[i] = g; if (g < 235) nonbg++;
+    }
+    // ¿fondo oscuro? (promedio del marco)
+    let bs = 0, bc = 0;
+    for (let x = 0; x < w; x += 3) { bs += gray[x] + gray[(h - 1) * w + x]; bc += 2; }
+    for (let y = 0; y < h; y += 3) { bs += gray[y * w] + gray[y * w + w - 1]; bc += 2; }
+    const darkBg = bs / bc < 110;
+
+    state.img = { w, h, gray, alpha }; state.cache = {};
+    state.w = w; state.h = h; state.origW = ow; state.origH = oh;
+    state.hasAlpha = hasAlpha; state.useAlpha = true;
+    state.invert = darkBg && !hasAlpha;
+    state.loaded = true;
+
+    // Dibujo a tinta = trazos delgados sobre fondo claro (casi nada sobrevive a una erosión); lo demás (fotos, renders) = bordes
+    const lineArt = !darkBg && nonbg < N * 0.5 && thickFraction(gray, w, h, nonbg) < 0.15;
+    let mode = opts.mode;
+    if (!mode) mode = hasAlpha ? 'sil' : (lineArt ? 'skel' : 'edge');
+    state.mode = mode;
+
+    const layer = $('layer');
+    layer.style.width = w + 'px'; layer.style.height = h + 'px';
+    layer.style.marginLeft = (-w / 2) + 'px'; layer.style.marginTop = (-h / 2) + 'px';
+    state.autoFit = true; state.panX = state.panY = 0;
+    fitToScreen();
+    syncAll();
+    run();
+    if (opts.toast) toast(opts.toast + (opts.mode ? '' : ' · modo: ' + MODES[mode].name), 'success');
+  };
+  im.onerror = () => toast('No se pudo cargar la imagen', 'error');
+  im.src = src;
+}
+function handleFile(file) {
+  if (!file || !file.type.startsWith('image/')) return toast('Selecciona un archivo de imagen', 'error');
+  const r = new FileReader();
+  r.onload = e => loadImageFromSource(e.target.result, { toast: 'Imagen "' + file.name + '" cargada' });
+  r.readAsDataURL(file);
+}
+
+function generateSample(type) {
+  const cv = document.createElement('canvas'); cv.width = 640; cv.height = 640;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, 640, 640);
+  ctx.strokeStyle = '#111111'; ctx.fillStyle = '#111111'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  if (type === 'logo') {
+    const cx = 320, cy = 320; ctx.lineWidth = 10;
+    const teeth = 12, outerR = 230, innerR = 195;
+    ctx.beginPath();
+    for (let i = 0; i < teeth; i++) {
+      const a1 = (i / teeth) * Math.PI * 2, a2 = ((i + 0.25) / teeth) * Math.PI * 2, a3 = ((i + 0.5) / teeth) * Math.PI * 2, a4 = ((i + 0.75) / teeth) * Math.PI * 2;
+      const P = (a, r) => [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
+      const p1 = P(a1, innerR), p2 = P(a2, outerR), p3 = P(a3, outerR), p4 = P(a4, innerR);
+      if (i === 0) ctx.moveTo(p1[0], p1[1]); else ctx.lineTo(p1[0], p1[1]);
+      ctx.lineTo(p2[0], p2[1]); ctx.lineTo(p3[0], p3[1]); ctx.lineTo(p4[0], p4[1]);
+    }
+    ctx.closePath(); ctx.stroke();
+    ctx.lineWidth = 8; ctx.beginPath(); ctx.arc(cx, cy, 150, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = 7; ctx.beginPath();
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 - Math.PI / 2, x = cx + Math.cos(a) * 110, y = cy + Math.sin(a) * 110; if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
+    ctx.closePath(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, cy, 42, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(cx, cy, 18, 0, Math.PI * 2); ctx.fill();
+  } else {
+    ctx.save(); ctx.translate(320, 330); ctx.lineWidth = 7;
+    ctx.beginPath(); ctx.moveTo(0, -230);
+    ctx.bezierCurveTo(160, -210, 210, -100, 195, 40); ctx.bezierCurveTo(180, 160, 70, 220, 0, 250);
+    ctx.bezierCurveTo(-70, 220, -180, 160, -195, 40); ctx.bezierCurveTo(-210, -100, -160, -210, 0, -230); ctx.stroke();
+    for (const side of [-1, 1]) {
+      ctx.save(); ctx.scale(side, 1); ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.moveTo(25, -40); ctx.bezierCurveTo(90, -140, 175, -130, 165, -60); ctx.bezierCurveTo(130, -50, 80, -30, 45, -10); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(48, 2); ctx.bezierCurveTo(115, -35, 165, -15, 150, 35); ctx.bezierCurveTo(110, 35, 70, 30, 38, 25); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(35, 38); ctx.bezierCurveTo(95, 45, 135, 75, 110, 115); ctx.bezierCurveTo(75, 100, 45, 75, 22, 60); ctx.stroke();
+      ctx.restore();
+    }
+    ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.moveTo(0, -165); ctx.bezierCurveTo(35, -120, 30, -60, 0, -30); ctx.bezierCurveTo(-30, -60, -35, -120, 0, -165); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, -25); ctx.bezierCurveTo(35, 30, 25, 110, 0, 185); ctx.bezierCurveTo(-25, 110, -35, 30, 0, -25); ctx.stroke();
+    ctx.beginPath(); ctx.arc(-12, -95, 5, 0, Math.PI * 2); ctx.arc(12, -95, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+  loadImageFromSource(cv.toDataURL('image/png'), { mode: type === 'logo' ? 'sil' : 'skel' });
+}
+
+/* ---------- Zoom y desplazamiento (ratón, rueda y pellizco táctil) ---------- */
+function applyTransform() {
+  $('layer').style.transform = `translate(${state.panX}px,${state.panY}px) scale(${state.zoom})`;
+  $('zoomText').textContent = Math.round(state.zoom * 100) + '%';
+}
+function fitToScreen() {
+  const r = $('stage').getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  state.zoom = clamp(Math.min((r.width - 16) / state.w, (r.height - 16) / state.h), 0.05, 4);
+  state.panX = state.panY = 0; state.autoFit = true;
+  applyTransform();
+}
+function zoomAt(cx, cy, f) {
+  const r = $('stage').getBoundingClientRect();
+  const rx = cx - (r.left + r.width / 2), ry = cy - (r.top + r.height / 2);
+  const z = state.zoom, nz = clamp(z * f, 0.05, 40), k = nz / z;
+  state.panX = rx - k * (rx - state.panX); state.panY = ry - k * (ry - state.panY);
+  state.zoom = nz; state.autoFit = false;
+  applyTransform();
+}
+function bindStage() {
+  const st = $('stage'), ptrs = new Map();
+  let last = null;
+  st.addEventListener('pointerdown', e => {
+    if (e.target.closest('.ovl')) return;
+    try { st.setPointerCapture(e.pointerId); } catch (err) {}
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    last = null;
+  });
+  st.addEventListener('pointermove', e => {
+    const p = ptrs.get(e.pointerId);
+    if (!p) return;
+    if (ptrs.size === 1) {
+      state.panX += e.clientX - p.x; state.panY += e.clientY - p.y; state.autoFit = false;
+      p.x = e.clientX; p.y = e.clientY;
+      applyTransform();
+    } else if (ptrs.size === 2) {
+      p.x = e.clientX; p.y = e.clientY;
+      const [a, b] = [...ptrs.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y), m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      if (last && last.d > 0) {
+        zoomAt(m.x, m.y, d / last.d);
+        state.panX += m.x - last.m.x; state.panY += m.y - last.m.y;
+        applyTransform();
+      }
+      last = { d, m };
+    }
+  });
+  const end = e => { ptrs.delete(e.pointerId); last = null; };
+  st.addEventListener('pointerup', end);
+  st.addEventListener('pointercancel', end);
+  st.addEventListener('wheel', e => { e.preventDefault(); zoomAt(e.clientX, e.clientY, e.deltaY < 0 ? 1.12 : 1 / 1.12); }, { passive: false });
+  st.addEventListener('dblclick', fitToScreen);
+
+  const ctr = f => { const r = st.getBoundingClientRect(); zoomAt(r.left + r.width / 2, r.top + r.height / 2, f); };
+  $('zIn').addEventListener('click', () => ctr(1.25));
+  $('zOut').addEventListener('click', () => ctr(0.8));
+  $('zFit').addEventListener('click', fitToScreen);
+
+  ['dragenter', 'dragover'].forEach(n => st.addEventListener(n, e => { e.preventDefault(); $('dropOverlay').hidden = false; }));
+  ['dragleave', 'drop'].forEach(n => st.addEventListener(n, e => { e.preventDefault(); $('dropOverlay').hidden = true; }));
+  st.addEventListener('drop', e => handleFile(e.dataTransfer.files[0]));
+
+  if (window.ResizeObserver) new ResizeObserver(() => { if (state.autoFit && state.loaded) fitToScreen(); }).observe(st);
+}
+
+/* ---------- Inicio ---------- */
+// PWA: permite instalar la aplicación y abrirla sin conexión después de la primera visita.
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(err => console.warn('No se pudo registrar el modo sin conexión:', err));
+  });
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  buildUI();
+  syncAll();
+  bindStage();
+  document.querySelectorAll('#viewTabs button').forEach(b => b.addEventListener('click', () => { state.viewMode = b.dataset.view; updateView(); }));
+  $('fileInput').addEventListener('change', e => { handleFile(e.target.files[0]); e.target.value = ''; });
+  $('sampleSelect').addEventListener('change', e => { if (e.target.value) generateSample(e.target.value); e.target.value = ''; });
+  $('btnCopy').addEventListener('click', copySVG);
+  $('btnDownload').addEventListener('click', downloadSVG);
+  generateSample('dragon');
+});
+</script>
+</body>
+</html>
